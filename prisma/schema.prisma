@@ -1,0 +1,212 @@
+// This is your Prisma schema file for AgroOrder
+// B2B Farm Produce Wholesale Ordering Platform
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================
+// USER & AUTHENTICATION
+// ============================================
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  password      String?
+  role          String    @default("buyer") // "buyer" or "admin"
+  phone         String?
+  company       String?
+  address       String?   @db.Text
+  emailVerified Boolean   @default(false)
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+  orders        Order[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  expiresAt DateTime
+  token     String   @unique
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  userId                String
+  accountId             String
+  providerId            String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, providerId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// ============================================
+// PRODUCT CATALOG
+// ============================================
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String    @unique // slug: "grains-pulses", "vegetables", etc.
+  displayName String    // "Grains & Pulses", "Vegetables", etc.
+  icon        String?   // emoji or icon name
+  description String?   @db.Text
+  isOrganic   Boolean   @default(false)
+  sortOrder   Int       @default(0)
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  products    Product[]
+
+  @@map("categories")
+}
+
+enum UnitType {
+  KG
+  TON
+  BAG
+  CRATE
+  DOZEN
+  PIECE
+  LITER
+}
+
+model Product {
+  id            String      @id @default(cuid())
+  name          String
+  slug          String      @unique
+  description   String?     @db.Text
+  categoryId    String
+  pricePerUnit  Float       // Price in base currency (INR)
+  unitType      UnitType    @default(KG)
+  minOrderQty   Int         @default(1)
+  stockQty      Int         @default(0)
+  images        String[]    // Array of image URLs
+  supplierName  String?
+  isOrganic     Boolean     @default(false)
+  isActive      Boolean     @default(true)
+  isFeatured    Boolean     @default(false)
+  lowStockAlert Int         @default(10)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  category      Category    @relation(fields: [categoryId], references: [id])
+  orderItems    OrderItem[]
+
+  @@index([categoryId])
+  @@index([isActive, isFeatured])
+  @@map("products")
+}
+
+// ============================================
+// ORDERS
+// ============================================
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  DELIVERED
+  CANCELLED
+}
+
+model Order {
+  id           String      @id @default(cuid())
+  orderNumber  String      @unique
+  userId       String?
+  // Buyer info (for guest orders or stored at order time)
+  buyerName    String
+  buyerEmail   String
+  buyerPhone   String
+  buyerCompany String?
+  buyerAddress String?     @db.Text
+  // Order details
+  totalAmount  Float
+  status       OrderStatus @default(PENDING)
+  notes        String?     @db.Text
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  user         User?       @relation(fields: [userId], references: [id])
+  items        OrderItem[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+  @@map("orders")
+}
+
+model OrderItem {
+  id           String   @id @default(cuid())
+  orderId      String
+  productId    String
+  productName  String   // Store name at time of order
+  quantity     Int
+  unitType     UnitType
+  pricePerUnit Float
+  subtotal     Float
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product      Product  @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}
+
+// ============================================
+// SETTINGS
+// ============================================
+
+model Settings {
+  id                     String   @id @default("default")
+  companyName            String   @default("AgroOrder")
+  companyEmail           String?
+  companyPhone           String?
+  whatsappNumber         String?
+  companyAddress         String?  @db.Text
+  orderNotificationEmail String?
+  currency               String   @default("INR")
+  currencySymbol         String   @default("₹")
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@map("settings")
+}
